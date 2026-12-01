@@ -1,5 +1,5 @@
 <?php
-use App\Http\Controllers\Auth\AuthenticatedSessionController; use App\Http\Controllers\DashboardController; use App\Http\Controllers\ModuleController; use App\Http\Controllers\ProfitLossController; use App\Http\Controllers\UserManagementController; use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Auth\AuthenticatedSessionController; use App\Http\Controllers\DashboardController; use App\Http\Controllers\FinanceDebtController; use App\Http\Controllers\ModuleController; use App\Http\Controllers\ProfitLossController; use App\Http\Controllers\UserManagementController; use Illuminate\Support\Facades\Route;
 Route::get('/login',[AuthenticatedSessionController::class,'create'])->name('login'); Route::post('/login',[AuthenticatedSessionController::class,'store'])->middleware('throttle:5,1');
 Route::middleware('auth')->group(function(){Route::post('/logout',[AuthenticatedSessionController::class,'destroy'])->name('logout');Route::get('/',DashboardController::class)->name('dashboard');Route::get('/laporan-laba-rugi',[ProfitLossController::class,'index'])->name('profit-loss');Route::middleware('role:super_admin')->prefix('pengguna')->name('users.')->group(function(){Route::get('/',[UserManagementController::class,'index'])->name('index');Route::get('/buat',[UserManagementController::class,'create'])->name('create');Route::post('/',[UserManagementController::class,'store'])->name('store');Route::get('/{user}/ubah',[UserManagementController::class,'edit'])->name('edit');Route::put('/{user}',[UserManagementController::class,'update'])->name('update');});Route::get('/modul/{module}/{id}/file',[ModuleController::class,'download'])->name('modules.file');Route::get('/modul/{module}',[ModuleController::class,'index'])->name('modules.index');Route::get('/modul/{module}/buat',[ModuleController::class,'create'])->name('modules.create');Route::post('/modul/{module}',[ModuleController::class,'store'])->name('modules.store');Route::get('/modul/{module}/{id}/ubah',[ModuleController::class,'edit'])->name('modules.edit');Route::put('/modul/{module}/{id}',[ModuleController::class,'update'])->name('modules.update');Route::delete('/modul/{module}/{id}',[ModuleController::class,'destroy'])->name('modules.destroy');});
 
@@ -16,6 +16,18 @@ Route::middleware('auth')->group(function (): void {
     Route::post('/modul/{module}/{id}/kembalikan', [ModuleController::class, 'returnToDraft'])
         ->whereNumber('id')
         ->name('modules.return');
+    Route::post('/modul/{module}/{id}/batalkan', [ModuleController::class, 'cancel'])
+        ->whereNumber('id')
+        ->name('modules.cancel');
+    Route::get('/modul/{module}/{id}/bayar-utang', [FinanceDebtController::class, 'createPayment'])
+        ->whereNumber('id')
+        ->name('debts.payment.create');
+    Route::post('/modul/{module}/{id}/bayar-utang', [FinanceDebtController::class, 'storePayment'])
+        ->whereNumber('id')
+        ->name('debts.payment.store');
+    Route::get('/bukti-pembayaran-utang/{payment}', [FinanceDebtController::class, 'downloadProof'])
+        ->whereNumber('payment')
+        ->name('debts.payment.file');
     Route::get('/modul/activities/{id}/progres', [ModuleController::class, 'editProgress'])
         ->whereNumber('id')
         ->name('activities.progress.edit');

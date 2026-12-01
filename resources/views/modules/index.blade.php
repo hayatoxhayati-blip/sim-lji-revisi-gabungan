@@ -117,7 +117,11 @@
                                             ? (\Illuminate\Support\Facades\DB::table('employees')->where('id', $value)->value('name') ?? '—')
                                             : ($field['relation'] === 'clients'
                                                 ? (\Illuminate\Support\Facades\DB::table('clients')->where('id', $value)->value('company_name') ?? '—')
-                                                : (\Illuminate\Support\Facades\DB::table('orders')->where('id', $value)->value('order_number') ?? '—')) }}
+                                                : ($field['relation'] === 'orders'
+                                                    ? (\Illuminate\Support\Facades\DB::table('orders')->where('id', $value)->value('order_number') ?? '—')
+                                                    : ($field['relation'] === 'expense_categories'
+                                                        ? (\Illuminate\Support\Facades\DB::table('expense_categories')->where('id', $value)->value('name') ?? '—')
+                                                        : '—'))) }}
                                     @elseif($field['name'] === 'progress')
                                         <span class="progress-cell">
                                             <span class="progress-track">
@@ -204,7 +208,37 @@
                                         </div>
                                     @endif
 
-                                    @if(! $workflow && auth()->user()->role !== 'staff' && ! in_array($module, ['payrolls', 'invoices', 'expenses']))
+                                    @if($module === 'expenses' && $row->status === 'Dibayar' && $isChecker)
+                                        <div x-data="{ openCancel: false, cancelReason: '' }">
+                                            <button class="link-danger" type="button" @click="openCancel = true">Batalkan</button>
+                                            <div class="modal-backdrop" x-show="openCancel" x-cloak
+                                                 @click.self="openCancel = false" style="display: none">
+                                                <div class="modal-panel" role="dialog" aria-modal="true"
+                                                     aria-labelledby="cancel-title-{{ $row->id }}">
+                                                    <h3 id="cancel-title-{{ $row->id }}">Batalkan Pengeluaran</h3>
+                                                    <p>Transaksi yang sudah dibayar dibatalkan, bukan dihapus. Riwayat pembayaran dan audit trail tetap tersimpan. Alasan wajib diisi.</p>
+                                                    <form method="POST" action="{{ route('modules.cancel', [$module, $row->id]) }}">
+                                                        @csrf
+                                                        <label for="cancel-reason-{{ $row->id }}">Alasan pembatalan</label>
+                                                        <textarea id="cancel-reason-{{ $row->id }}" name="reason"
+                                                                  x-model="cancelReason" rows="4" maxlength="1000" required
+                                                                  placeholder="Contoh: pembayaran duplikat"></textarea>
+                                                        <small class="modal-count"><span x-text="cancelReason.length"></span>/1000 karakter</small>
+                                                        <div class="modal-actions">
+                                                            <button class="btn secondary" type="button" @click="openCancel = false">Batal</button>
+                                                            <button class="btn danger" type="submit" :disabled="!cancelReason.trim()">Batalkan Transaksi</button>
+                                                        </div>
+                                                    </form>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    @endif
+
+                                    @if(in_array($module, ['money_debts', 'goods_debts']) && auth()->user()->hasRole(['finance', 'super_admin']) && ! in_array($row->payment_status ?? $row->status, ['Lunas', 'Dibatalkan']))
+                                        <a href="{{ route('debts.payment.create', [$module, $row->id]) }}">Bayar/Cicil</a>
+                                    @endif
+
+                                    @if(! $workflow && auth()->user()->role !== 'staff' && ! in_array($module, ['payrolls', 'invoices', 'expenses', 'money_debts', 'goods_debts']))
                                         <form method="POST" action="{{ route('modules.destroy', [$module, $row->id]) }}"
                                               onsubmit="return confirm('Yakin ingin menghapus data ini?')">
                                             @csrf

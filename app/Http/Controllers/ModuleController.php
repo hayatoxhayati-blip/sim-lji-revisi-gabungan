@@ -40,7 +40,7 @@ class ModuleController extends Controller
  }
  private function definition(string $module): array { $d=config("simlji.$module"); abort_unless($d && $module!=='profit-loss',404); abort_unless(auth()->user()->hasRole($d['roles']),403); return $d; }
  private function scopedQuery(string $module,array $d){$q=DB::table($d['table']);$u=auth()->user(); if($u->role==='staff'){abort_unless($u->employee_id && $u->employee()->exists(),403,'Akun karyawan belum ditautkan ke data karyawan. Hubungi HRD.'); if($module==='employees')$q->where('id',$u->employee_id); elseif(in_array($module,['attendances','activities','payrolls']))$q->where('employee_id',$u->employee_id); else abort(403);} return $q;}
- private function relationOptions(array $d): array {$out=[];foreach($d['fields'] as $f){if(($f['type']??'')==='relation'){$table=$f['relation'];$label=match($table){'employees'=>'name','clients'=>'company_name','orders'=>'order_number',default=>'id'};$out[$f['name']]=DB::table($table)->orderBy($label)->pluck($label,'id');}}return $out;}
+ private function relationOptions(array $d): array {$out=[];foreach($d['fields'] as $f){if(($f['type']??'')==='relation'){$table=$f['relation'];$label=match($table){'employees'=>'name','clients'=>'company_name','orders'=>'order_number','expense_categories'=>'name',default=>'id'};$out[$f['name']]=DB::table($table)->orderBy($label)->pluck($label,'id');}}return $out;}
  private function listingConfiguration(string $module): array
  {
      $employeeName = [
@@ -168,10 +168,32 @@ class ModuleController extends Controller
                  'tanggal_akhir' => ['label' => 'Tanggal Pengeluaran Sampai', 'type' => 'date', 'column' => 'expense_date', 'operator' => '<='],
                  'category' => ['label' => 'Kategori Pengeluaran', 'type' => 'select', 'column' => 'category', 'options_source' => ['table' => 'expenses', 'column' => 'category'], 'empty_label' => 'Semua Kategori'],
                  'payment_method' => ['label' => 'Metode Pembayaran', 'type' => 'select', 'column' => 'payment_method', 'options' => ['Tunai', 'Transfer', 'Kartu', 'Lainnya'], 'empty_label' => 'Semua Metode'],
+                  'obligation_status' => ['label' => 'Status Kewajiban', 'type' => 'select', 'column' => 'obligation_status', 'options' => ['Dibayar Langsung', 'Diutang'], 'empty_label' => 'Semua Kewajiban'],
+                  'payment_status' => ['label' => 'Status Pembayaran', 'type' => 'select', 'column' => 'payment_status', 'options' => ['Belum Dibayar', 'Dibayar', 'Dibatalkan'], 'empty_label' => 'Semua Pembayaran'],
                  'status' => ['label' => 'Status Pengeluaran', 'type' => 'select', 'column' => 'status', 'options' => ['Draft', 'Menunggu Persetujuan', 'Disetujui', 'Dibayar', 'Dibatalkan'], 'empty_label' => 'Semua Status'],
              ],
              'ranges' => [['start' => 'tanggal_mulai', 'end' => 'tanggal_akhir']],
-             'search_columns' => ['expense_number', 'description', 'category'],
+             'search_columns' => ['expense_number', 'description', 'category', 'item_name', 'recipient', 'pic_name', 'payment_reference'],
+         ],
+         'expense_categories' => ['filters' => [], 'ranges' => [], 'search_columns' => ['name', 'description']],
+         'money_debts' => [
+             'filters' => [
+                 'tanggal_mulai' => ['label' => 'Transaksi Dari', 'type' => 'date', 'column' => 'transaction_date', 'operator' => '>='],
+                 'tanggal_akhir' => ['label' => 'Transaksi Sampai', 'type' => 'date', 'column' => 'transaction_date', 'operator' => '<='],
+                 'status' => ['label' => 'Status Utang', 'type' => 'select', 'column' => 'status', 'options' => ['Belum Dibayar', 'Dibayar Sebagian', 'Lunas', 'Jatuh Tempo', 'Dibatalkan'], 'empty_label' => 'Semua Status'],
+             ],
+             'ranges' => [['start' => 'tanggal_mulai', 'end' => 'tanggal_akhir']],
+             'search_columns' => ['debt_number', 'creditor', 'purpose'],
+         ],
+         'goods_debts' => [
+             'filters' => [
+                 'tanggal_mulai' => ['label' => 'Diterima Dari', 'type' => 'date', 'column' => 'received_date', 'operator' => '>='],
+                 'tanggal_akhir' => ['label' => 'Diterima Sampai', 'type' => 'date', 'column' => 'received_date', 'operator' => '<='],
+                 'payment_status' => ['label' => 'Status Pembayaran', 'type' => 'select', 'column' => 'payment_status', 'options' => ['Belum Dibayar', 'Dibayar Sebagian', 'Lunas', 'Jatuh Tempo', 'Dibatalkan'], 'empty_label' => 'Semua Status'],
+                 'receipt_status' => ['label' => 'Status Penerimaan', 'type' => 'select', 'column' => 'receipt_status', 'options' => ['Diterima', 'Sebagian', 'Dibatalkan'], 'empty_label' => 'Semua Penerimaan'],
+             ],
+             'ranges' => [['start' => 'tanggal_mulai', 'end' => 'tanggal_akhir']],
+             'search_columns' => ['debt_number', 'supplier', 'item_name', 'specification'],
          ],
      ];
 
@@ -381,6 +403,15 @@ class ModuleController extends Controller
      if ($numField && empty($data[$numField])) {
          $data[$numField] = $this->generateNumber($module);
      }
+     if (! empty($d['track_actors'])) {
+         $data['requested_by'] = auth()->id();
+     }
+     if ($module === 'money_debts') {
+         $data['remaining_amount'] = round((float) $data['principal'], 2);
+     }
+     if ($module === 'goods_debts') {
+         $data['remaining_amount'] = round((float) $data['total_value'], 2);
+     }
      $id = DB::table($d['table'])->insertGetId($data + ['created_at' => now(), 'updated_at' => now()]);
      $this->audit($module, 'created', $id, null, $data);
 
@@ -508,8 +539,21 @@ class ModuleController extends Controller
      $from = $w['pending_status'] ? [$w['pending_status']] : [$w['draft_status']];
      abort_unless(in_array($row->status, $from, true), 409, 'Data tidak berada pada tahap yang dapat disetujui.');
 
-     DB::table($d['table'])->where('id', $id)->update(['status' => $w['approved_status'], 'updated_at' => now()]);
-     $this->audit($module, 'approved', $id, (array) $row, ['status' => $w['approved_status']]);
+     $payload = ['status' => $w['approved_status'], 'updated_at' => now()];
+     $after = ['status' => $w['approved_status']];
+     if (! empty($d['approval_columns'])) {
+         $payload['approved_by'] = auth()->id();
+         $payload['approved_at'] = now();
+         $after['approved_by'] = $payload['approved_by'];
+         $after['approved_at'] = $payload['approved_at']->toDateTimeString();
+     }
+     DB::transaction(function () use ($d, $module, $id, $row, $payload, $after): void {
+         DB::table($d['table'])->where('id', $id)->update($payload);
+         $this->audit($module, 'approved', $id, (array) $row, $after);
+         if (! empty($d['debt_workflow']) && ($row->obligation_status ?? null) === 'Diutang' && empty($row->debt_id)) {
+             $this->createDebtFromExpense($row, $id);
+         }
+     });
 
      return back()->with('success', $d['singular'] . ' berhasil disetujui.');
  }
@@ -526,18 +570,160 @@ class ModuleController extends Controller
      abort_unless($row->status === $w['approved_status'], 409, 'Data harus berstatus ' . $w['approved_status'] . ' sebelum dibayar.');
 
      $data = ['status' => $w['paid_status'], 'updated_at' => now()];
-     if ($w['set_paid_at'] ?? false) {
+     $audit = ['status' => $w['paid_status']];
+     if (($w['set_paid_at'] ?? false) || ! empty($d['payment_columns'])) {
          $data['paid_at'] = now()->toDateString();
      }
-     DB::table($d['table'])->where('id', $id)->update($data);
-
-     $audit = ['status' => $w['paid_status']];
+     if (! empty($d['payment_columns'])) {
+         $payment = $r->validate([
+             'payment_method' => ['nullable', 'string', 'max:30'],
+             'paid_account' => ['nullable', 'string', 'max:120'],
+             'payment_reference' => ['nullable', 'string', 'max:120'],
+             'payment_note' => ['nullable', 'string', 'max:1500'],
+         ]);
+         foreach (['payment_method', 'paid_account', 'payment_reference', 'payment_note'] as $field) {
+             if (array_key_exists($field, $payment) && $payment[$field] !== null) {
+                 $data[$field] = $payment[$field];
+                 $audit[$field] = $payment[$field];
+             }
+         }
+         $data['paid_by'] = auth()->id();
+         $data['payment_status'] = 'Dibayar';
+         $audit['paid_by'] = $data['paid_by'];
+         $audit['payment_status'] = 'Dibayar';
+     }
      if (isset($data['paid_at'])) {
          $audit['paid_at'] = $data['paid_at'];
      }
-     $this->audit($module, 'paid', $id, (array) $row, $audit);
+     DB::transaction(function () use ($d, $module, $id, $row, $data, $audit): void {
+         DB::table($d['table'])->where('id', $id)->update($data);
+         $this->audit($module, 'paid', $id, (array) $row, $audit);
+         if (! empty($d['debt_workflow']) && ! empty($row->debt_id)) {
+             $this->recordDebtPaymentFromExpense($row, $data);
+         }
+     });
 
      return back()->with('success', $d['singular'] . ' ditandai sebagai ' . $w['paid_status'] . '.');
+ }
+
+ private function createDebtFromExpense(object $row, int $expenseId): void
+ {
+     $isGoods = ! empty($row->item_name);
+     $module = $isGoods ? 'goods_debts' : 'money_debts';
+     $common = [
+         'debt_number' => $this->generateNumber($module),
+         'requested_by' => $row->requested_by ?: auth()->id(),
+         'due_date' => null,
+         'created_at' => now(),
+         'updated_at' => now(),
+     ];
+     if ($isGoods) {
+         $data = $common + [
+             'supplier' => $row->recipient,
+             'item_name' => $row->item_name,
+             'specification' => mb_substr((string) $row->description, 0, 180),
+             'quantity' => 1,
+             'unit_price' => $row->amount,
+             'total_value' => $row->amount,
+             'received_date' => $row->expense_date,
+             'paid_amount' => 0,
+             'remaining_amount' => $row->amount,
+             'receipt_status' => 'Diterima',
+             'payment_status' => 'Belum Dibayar',
+         ];
+     } else {
+         $data = $common + [
+             'creditor' => $row->recipient,
+             'principal' => $row->amount,
+             'transaction_date' => $row->expense_date,
+             'purpose' => $row->description,
+             'paid_amount' => 0,
+             'remaining_amount' => $row->amount,
+             'status' => 'Belum Dibayar',
+         ];
+     }
+     $debtId = DB::table($module)->insertGetId($data);
+     DB::table('expenses')->where('id', $expenseId)->update([
+         'debt_module' => $module,
+         'debt_id' => $debtId,
+         'updated_at' => now(),
+     ]);
+     $this->audit($module, 'created_from_expense', $debtId, null, $data);
+ }
+
+ private function recordDebtPaymentFromExpense(object $row, array $payment): void
+ {
+     $isGoods = $row->debt_module === 'goods_debts';
+     $module = $isGoods ? 'goods_debts' : 'money_debts';
+     $foreignKey = $isGoods ? 'goods_debt_id' : 'money_debt_id';
+     $statusColumn = $isGoods ? 'payment_status' : 'status';
+     $debt = DB::table($module)->where('id', $row->debt_id)->first();
+     abort_unless($debt, 404, 'Catatan utang terkait tidak ditemukan.');
+     $remaining = round((float) $debt->remaining_amount, 2);
+     abort_if($remaining <= 0, 409, 'Utang terkait sudah lunas.');
+
+     $amount = min($remaining, round((float) $row->amount, 2));
+     $paid = round((float) $debt->paid_amount + $amount, 2);
+     $rest = round($remaining - $amount, 2);
+     DB::table('debt_payments')->insert([
+         $foreignKey => $debt->id,
+         'amount' => $amount,
+         'payment_date' => $payment['paid_at'] ?? now()->toDateString(),
+         'method' => $payment['payment_method'] ?? 'Transfer',
+         'reference' => $payment['payment_reference'] ?? null,
+         'note' => $payment['payment_note'] ?? null,
+         'recorded_by' => auth()->id(),
+         'created_at' => now(),
+         'updated_at' => now(),
+     ]);
+     DB::table($module)->where('id', $debt->id)->update([
+         'paid_amount' => $paid,
+         'remaining_amount' => $rest,
+         $statusColumn => $rest <= 0 ? 'Lunas' : 'Dibayar Sebagian',
+         'updated_at' => now(),
+     ]);
+     $this->audit($module, 'payment_recorded', $debt->id, null, [
+         'amount' => $amount,
+         'remaining_amount' => $rest,
+         'source' => 'expense',
+     ]);
+ }
+
+ public function cancel(Request $r, string $module, int $id)
+ {
+     $d = $this->definition($module);
+     $w = $this->workflow($d);
+     abort_unless($w, 403);
+     abort_unless(auth()->user()->hasRole($w['checker_roles']), 403, 'Anda tidak berwenang membatalkan data ini.');
+     abort_unless(! empty($d['cancelable_statuses']), 403, 'Modul ini tidak mendukung pembatalan.');
+     $validated = $r->validate(['reason' => ['required', 'string', 'max:1000']]);
+
+     $row = $this->scopedQuery($module, $d)->where('id', $id)->first();
+     abort_unless($row, 404);
+     abort_unless(in_array($row->status, $d['cancelable_statuses'], true), 409, 'Data belum dapat dibatalkan.');
+
+     $after = ['status' => 'Dibatalkan'];
+     if (! empty($d['payment_columns'])) {
+         $after['payment_status'] = 'Dibatalkan';
+     }
+     $debtModule = $row->debt_module ?? null;
+     $debtId = $row->debt_id ?? null;
+
+     DB::transaction(function () use ($d, $module, $id, $row, $after, $validated, $debtModule, $debtId): void {
+         DB::table($d['table'])->where('id', $id)->update($after + ['updated_at' => now()]);
+         $this->audit($module, 'cancelled', $id, (array) $row, $after + ['reason' => $validated['reason']]);
+
+         if ($debtModule && $debtId) {
+             $column = $debtModule === 'goods_debts' ? 'payment_status' : 'status';
+             DB::table($debtModule)->where('id', $debtId)->update([$column => 'Dibatalkan', 'updated_at' => now()]);
+             $this->audit($debtModule, 'cancelled_from_expense', $debtId, null, [
+                 $column => 'Dibatalkan',
+                 'reason' => $validated['reason'],
+             ]);
+         }
+     });
+
+     return back()->with('success', $d['singular'] . ' dibatalkan. Riwayat transaksi tetap tersimpan.');
  }
 
  public function returnToDraft(Request $r, string $module, int $id)
@@ -560,7 +746,7 @@ class ModuleController extends Controller
      return back()->with('success', $d['singular'] . ' dikembalikan ke Draft untuk diperbaiki.');
  }
 
- public function destroy(string $module,int $id){$d=$this->definition($module);abort_if($module==='attendances',403,'Gunakan halaman absensi untuk tindakan yang tercatat.');abort_if(auth()->user()->role==='staff',403);abort_if(in_array($module,['payrolls','invoices','expenses']),403,'Catatan keuangan tidak dihapus; lakukan koreksi melalui status atau prosedur pembatalan.');$before=$this->scopedQuery($module,$d)->where('id',$id)->first();abort_unless($before,404);try{DB::table($d['table'])->where('id',$id)->delete();if(!empty($before->file_path))Storage::disk('local')->delete($before->file_path);$this->audit($module,'deleted',$id,(array)$before,null);}catch(\Throwable $e){return back()->with('error','Data tidak dapat dihapus karena masih digunakan oleh data lain.');}return back()->with('success',$d['singular'].' berhasil dihapus.');}
+ public function destroy(string $module,int $id){$d=$this->definition($module);abort_if($module==='attendances',403,'Gunakan halaman absensi untuk tindakan yang tercatat.');abort_if(auth()->user()->role==='staff',403);abort_if(in_array($module,['payrolls','invoices','expenses','money_debts','goods_debts']),403,'Catatan keuangan tidak dihapus; lakukan koreksi melalui status atau prosedur pembatalan.');$before=$this->scopedQuery($module,$d)->where('id',$id)->first();abort_unless($before,404);try{DB::table($d['table'])->where('id',$id)->delete();if(!empty($before->file_path))Storage::disk('local')->delete($before->file_path);$this->audit($module,'deleted',$id,(array)$before,null);}catch(\Throwable $e){return back()->with('error','Data tidak dapat dihapus karena masih digunakan oleh data lain.');}return back()->with('success',$d['singular'].' berhasil dihapus.');}
  private function validated(Request $r,array $d,?int $id=null):array
  {
      $workflowFields = isset($d['workflow']) ? ['status', 'paid_at'] : [];
@@ -688,6 +874,8 @@ class ModuleController extends Controller
          'orders'    => 'order_number',
          'invoices'  => 'invoice_number',
          'contracts' => 'contract_number',
+         'money_debts' => 'debt_number',
+         'goods_debts' => 'debt_number',
          default     => '',
      };
  }
@@ -704,6 +892,8 @@ class ModuleController extends Controller
          'orders'         => ['prefix' => 'ORD',  'column' => 'order_number',    'table' => 'orders'],
          'invoices'       => ['prefix' => 'INV',  'column' => 'invoice_number',  'table' => 'invoices'],
          'contracts'      => ['prefix' => 'KON',  'column' => 'contract_number', 'table' => 'contracts'],
+         'money_debts'    => ['prefix' => 'UTU',  'column' => 'debt_number',      'table' => 'money_debts'],
+         'goods_debts'    => ['prefix' => 'UTB',  'column' => 'debt_number',      'table' => 'goods_debts'],
      ];
      if (! isset($map[$module])) {
          return '';
@@ -734,6 +924,9 @@ class ModuleController extends Controller
              'contracts' => 'contracts',
              'legal_documents' => 'legal',
              'invoices' => 'invoices',
+             'expenses' => 'expenses',
+             'money_debts' => 'debts',
+             'goods_debts' => 'debts',
              default => 'documents',
          };
          $path = $file->store($folder, 'local');
@@ -769,8 +962,18 @@ class ModuleController extends Controller
          $data['status'] = $normalized['status'];
      }
 
+     if ($module === 'expenses') {
+         $category = ! empty($data['expense_category_id'])
+             ? DB::table('expense_categories')->where('id', $data['expense_category_id'])->value('name')
+             : null;
+         $data['category'] = $category ?: ($data['category'] ?? 'Lainnya');
+     }
+     if ($module === 'goods_debts' && array_key_exists('quantity', $data)) {
+         $data['total_value'] = round((float) $data['quantity'] * (float) ($data['unit_price'] ?? 0), 2);
+     }
+
      return $data;
  }
- public function download(string $module,int $id){$d=$this->definition($module);abort_unless(in_array($module,['contracts','legal_documents','invoices']),404);$row=$this->scopedQuery($module,$d)->where('id',$id)->first();abort_unless($row && $row->file_path && Storage::disk('local')->exists($row->file_path),404);return Storage::disk('local')->download($row->file_path,$row->file_name ?: basename($row->file_path));}
+ public function download(string $module,int $id){$d=$this->definition($module);abort_unless(in_array($module,['contracts','legal_documents','invoices','expenses','money_debts','goods_debts']),404);$row=$this->scopedQuery($module,$d)->where('id',$id)->first();abort_unless($row && $row->file_path && Storage::disk('local')->exists($row->file_path),404);return Storage::disk('local')->download($row->file_path,$row->file_name ?: basename($row->file_path));}
  private function audit(string $module,string $action,int $id,?array $before,?array $after):void{DB::table('audit_logs')->insert(['user_id'=>auth()->id(),'module'=>$module,'action'=>$action,'record_id'=>$id,'before_data'=>$before?json_encode($before):null,'after_data'=>$after?json_encode($after):null,'ip_address'=>request()->ip(),'created_at'=>now(),'updated_at'=>now()]);}
 }

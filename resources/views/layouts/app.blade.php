@@ -31,6 +31,9 @@
             ['slug' => 'legal_documents', 'label' => 'Legalitas Perusahaan', 'icon' => '⌑', 'group' => 'DOKUMEN'],
             ['slug' => 'invoices', 'label' => 'Data Invoice', 'icon' => '▧', 'group' => 'KEUANGAN'],
             ['slug' => 'expenses', 'label' => 'Pengeluaran Perusahaan', 'icon' => '↗', 'group' => 'KEUANGAN'],
+            ['slug' => 'expense_categories', 'label' => 'Kategori Pengeluaran', 'icon' => '◈', 'group' => 'KEUANGAN'],
+            ['slug' => 'money_debts', 'label' => 'Utang Uang', 'icon' => '⇤', 'group' => 'KEUANGAN'],
+            ['slug' => 'goods_debts', 'label' => 'Utang Barang', 'icon' => '▣', 'group' => 'KEUANGAN'],
         ]],
     ];
     $navigation = array_values(array_filter(array_map(function ($section) use ($currentUser) {

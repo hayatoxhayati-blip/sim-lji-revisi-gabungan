@@ -245,7 +245,10 @@ tbody tr:hover { background: #fafbfd; }
 }
 .status.success, .status.aktif, .status.selesai, .status.terbayar, .status.hadir { background: var(--green-soft); color: var(--green); }
 .status.warning, .status.menunggu, .status.draft, .status.terlambat { background: var(--amber-soft); color: var(--amber); }
-.status.danger, .status.nonaktif, .status.dibatalkan, .status.alpha { background: var(--red-soft); color: var(--red); }
+.status.danger, .status.nonaktif, .status.dibatalkan, .status.alpha, .status.ditolak { background: var(--red-soft); color: var(--red); }
+.status.disetujui, .status.lunas, .status.dibayar, .status.diterima { background: var(--green-soft); color: var(--green); }
+.status.menunggu-persetujuan, .status.dibayar-sebagian, .status.jatuh-tempo, .status.sebagian { background: var(--amber-soft); color: var(--amber); }
+.status.belum-dibayar, .status.diutang, .status.dibayar-langsung { background: #edf3fc; color: #3565a6; }
 .row-actions { display: flex; align-items: center; gap: 10px; }
 .row-actions a { color: var(--blue); font-size: 10px; font-weight: 700; }
 .row-actions a:hover { text-decoration: underline; }
