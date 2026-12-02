@@ -103,6 +103,8 @@ php artisan test --filter=Team4AuthorizationTest
 Tests: 9 passed (46 assertions)
 ```
 
+Bukti visual dan hasil pengujian UI tersedia di `docs/bukti-tim4/` (buka `index.html`).
+
 Skenario yang diuji:
 - hak default tersimpan saat akun dibuat;
 - menu yang tidak dicentang hilang dari sidebar dan URL langsung ditolak backend;
